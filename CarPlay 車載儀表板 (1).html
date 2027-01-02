@@ -1,0 +1,1749 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CarPlay 車載儀表板</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 20% 0%, #1e293b 0%, #090d16 55%, #05070c 100%);
+      color: #f8fafc;
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .lyric-line {
+      transition: all 0.25s ease;
+    }
+    .lyric-active {
+      color: #4ade80;
+      font-weight: 800;
+      transform: scale(1.04);
+    }
+    .pulse-ring {
+      animation: pulseRing 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes pulseRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45); }
+      50% { box-shadow: 0 0 0 10px rgba(56, 189, 248, 0); }
+    }
+  </style>
+</head>
+<body class="p-2 sm:p-2.5 flex flex-col justify-between gap-2 w-full min-h-screen overflow-x-hidden pb-20 md:pb-2.5">
+
+  <!-- 頂部狀態列 -->
+  <header class="glass-card rounded-[16px] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+        <span id="clockText" class="text-sm font-bold tabular-nums tracking-wide text-white">--:--</span>
+      </div>
+      <span class="text-white/20">|</span>
+      <button id="gpsToggleBtn" class="px-2.5 py-1 rounded-full bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-300 text-xs font-semibold flex items-center gap-1.5 transition">
+        <span>📍</span>
+        <span id="gpsStatusLabel">啟用 GPS 定位</span>
+      </button>
+      <span id="gpsAccuracyBadge" class="hidden sm:inline-block text-[11px] text-slate-400 tabular-nums">未連線 GPS</span>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="networkToggleBtn" class="px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition">
+        <span id="networkDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span id="networkLabel">連網模式</span>
+      </button>
+      <button id="muteToggleBtn" class="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs font-semibold transition" title="提示音開關">
+        🔊 音效開
+      </button>
+      <button id="fullscreenToggleBtn" class="px-2.5 py-1 rounded-full bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-300 text-xs font-semibold flex items-center gap-1 transition" title="切換全螢幕">
+        ⛶ 全螢幕
+      </button>
+      <button id="settingsBtn" class="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold flex items-center gap-1 transition" title="設定">
+        ⚙️ 設定
+      </button>
+    </div>
+  </header>
+
+  <!-- 設定彈窗（Modal） -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="glass-card rounded-[24px] p-4 sm:p-5 w-full max-w-sm border border-white/15 flex flex-col gap-3 max-h-[90vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">⚙️ 儀表板設定</h3>
+        <button id="closeSettingsBtn" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 text-xs flex items-center justify-center transition">✕</button>
+      </div>
+
+      <div class="flex flex-col gap-2.5 text-xs">
+        <div class="flex items-center justify-between py-1.5 border-b border-white/10">
+          <span class="text-slate-300">網路模式</span>
+          <button id="modalNetworkBtn" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 font-semibold">連網模式</button>
+        </div>
+
+        <div class="flex items-center justify-between py-1.5 border-b border-white/10">
+          <span class="text-slate-300">測速提示音效</span>
+          <button id="modalMuteBtn" class="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-slate-200 font-semibold">🔊 開啟</button>
+        </div>
+
+        <div class="flex items-center justify-between py-1.5 border-b border-white/10">
+          <span class="text-slate-300">Spotify 同步歌詞</span>
+          <button id="modalLyricsBtn" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 font-semibold">顯示</button>
+        </div>
+
+        <div class="flex flex-col gap-1.5 py-1.5 border-b border-white/10">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-300">測速寬容值（超速幾 km/h 變紅）</span>
+            <span id="speedToleranceVal" class="text-sky-300 font-bold tabular-nums">+0 km/h</span>
+          </div>
+          <input id="speedToleranceSlider" type="range" min="0" max="15" value="0" class="w-full accent-sky-400 cursor-pointer" />
+        </div>
+
+        <!-- Spotify 帳號連動（OAuth PKCE） -->
+        <div class="flex flex-col gap-1.5 py-1">
+          <div class="flex items-center justify-between">
+            <span class="text-emerald-300 font-bold">🎵 Spotify 帳號連動</span>
+            <span id="spotifyAuthStatus" class="text-[10px] text-slate-400">未連接</span>
+          </div>
+          <input
+            id="spotifyClientIdInput"
+            type="text"
+            placeholder="貼上 Spotify Client ID"
+            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400"
+          />
+          <div class="flex items-center gap-1.5">
+            <button id="connectSpotifyBtn" class="flex-1 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition">
+              連接 Spotify 帳號
+            </button>
+            <button id="disconnectSpotifyBtn" class="hidden px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-300 text-xs font-semibold transition">
+              登出
+            </button>
+          </div>
+          <div class="rounded-lg bg-slate-950/80 border border-white/10 p-2 flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] text-slate-400">目前 Redirect URI（需與 Spotify 後台完全一致）</span>
+              <button id="copyRedirectUriBtn" type="button" class="text-[10px] text-sky-300 hover:text-sky-200 font-semibold">複製</button>
+            </div>
+            <code id="spotifyRedirectUriText" class="text-[10px] text-emerald-300 break-all select-all"></code>
+          </div>
+          <p class="text-[10px] text-slate-400 leading-relaxed">
+            本機測試建議用 <code class="text-slate-200">http://127.0.0.1:8080/...</code> 開啟，並將上方網址加入 Spotify Developer Dashboard 的 Redirect URIs。
+          </p>
+        </div>
+      </div>
+
+      <button id="saveSettingsBtn" class="mt-1 w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold transition">
+        完成
+      </button>
+    </div>
+  </div>
+
+  <!-- 自訂歌詞彈窗（Modal） -->
+  <div id="customLyricsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="glass-card rounded-[24px] p-4 sm:p-5 w-full max-w-md border border-white/15 flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">✏️ 貼上目前播放歌曲的歌詞</h3>
+        <button id="closeLyricsModalBtn" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 text-xs flex items-center justify-center transition">✕</button>
+      </div>
+      <input
+        id="customLyricsTitleInput"
+        type="text"
+        placeholder="輸入歌曲名稱（例如：告五人 披星戴月的想你）"
+        class="w-full px-3 py-1.5 rounded-xl bg-slate-950/70 border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400"
+      />
+      <div class="flex items-center gap-1.5">
+        <input
+          id="customLyricsUrlInput"
+          type="url"
+          placeholder="或貼上歌詞網址 / LRC 檔案網址（選填）"
+          class="w-full px-3 py-1.5 rounded-xl bg-slate-950/70 border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
+        />
+        <button id="loadLyricsUrlBtn" type="button" class="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold shrink-0 transition">
+          載入
+        </button>
+      </div>
+      <textarea
+        id="customLyricsTextarea"
+        rows="6"
+        placeholder="在此貼上歌詞（支援純文字，或 [00:15] 歌詞 的 LRC 時間軸格式）"
+        class="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400 custom-scroll"
+      ></textarea>
+      <div class="flex items-center justify-between gap-2">
+        <button id="searchLyricsWebBtn" class="px-3 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-300 text-xs font-bold transition">
+          🔍 網頁搜尋
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="autoFetchLyricsBtn" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+            🤖 自動抓取歌詞
+          </button>
+          <button id="resetLyricsBtn" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-semibold transition">
+            還原
+          </button>
+          <button id="applyCustomLyricsBtn" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition">
+            套用
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 輕量提示訊息條（取代 alert） -->
+  <div id="toastBanner" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900/95 border border-sky-400/40 text-sky-200 text-xs font-semibold shadow-2xl">
+    訊息
+  </div>
+
+  <!-- 主內容區（專為平板橫向調整比例，Google Maps 置頂） -->
+  <main class="flex flex-col gap-2.5 flex-1 min-h-0">
+
+    <!-- 1. 置頂：Google Maps 即時導航卡片 -->
+    <section id="mapSection" class="glass-card rounded-[20px] p-2.5 sm:p-3 flex flex-col gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sm">🗺️</div>
+          <div>
+            <h2 class="text-xs sm:text-sm font-bold text-white leading-tight">Google Maps 即時路況與導航</h2>
+            <p id="mapSubtitle" class="text-[10px] text-slate-400 leading-tight">連網中：可拖曳縮放或輸入目的地規劃路線</p>
+          </div>
+        </div>
+
+        <form id="destinationForm" class="flex items-center gap-1.5 flex-1 sm:flex-initial max-w-full sm:max-w-[380px]">
+          <input
+            id="destinationInput"
+            type="text"
+            value="花蓮火車站"
+            placeholder="輸入目的地（如：太魯閣、台北101）"
+            class="w-full sm:w-52 px-2.5 py-1.5 rounded-xl bg-slate-950/70 border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
+          />
+          <button type="submit" class="px-2.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold shrink-0 transition">
+            規劃
+          </button>
+          <a
+            id="openExternalMapsBtn"
+            href="https://www.google.com/maps/dir/?api=1&destination=花蓮火車站"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shrink-0 transition"
+          >
+            開啟 Maps
+          </a>
+        </form>
+      </div>
+
+      <!-- 地圖顯示區：針對平板收斂高度 -->
+      <div class="relative w-full h-[28vh] min-h-[175px] max-h-[250px] rounded-[14px] overflow-hidden border border-white/10 bg-slate-950">
+        <!-- 連網：真實 Google Maps 嵌入 -->
+        <iframe
+          id="googleMapIframe"
+          title="Google Maps 導航"
+          class="w-full h-full border-0"
+          loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade"
+          src="https://maps.google.com/maps?q=花蓮火車站&t=&z=13&ie=UTF8&iwloc=&output=embed"
+        ></iframe>
+
+        <!-- 離線備援：本地向量路網 Canvas -->
+        <canvas id="offlineMapCanvas" class="hidden w-full h-full block"></canvas>
+
+        <!-- 左下角離線/定位浮標 -->
+        <div id="mapOverlayBadge" class="absolute left-2.5 bottom-2.5 px-2.5 py-1 rounded-full bg-slate-950/80 border border-white/10 text-[10px] font-semibold text-slate-200 pointer-events-none">
+          起點：花蓮市（啟用 GPS 可更新即時座標）
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 下方橫向三欄：左「神盾測速」／中「Spotify 音樂與歌詞」／右「Hey Google 語音助理」 -->
+    <div id="bottomGrid" class="grid grid-cols-1 md:grid-cols-12 gap-2.5 min-h-0">
+
+      <!-- 神盾測速卡片 (4/12) -->
+      <section id="shieldSection" class="md:col-span-4 glass-card rounded-[20px] p-3 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-xl bg-rose-500/20 border border-rose-400/30 flex items-center justify-center text-sm">🛡️</div>
+            <div>
+              <h2 class="text-xs sm:text-sm font-bold text-white leading-tight">神盾測速照相</h2>
+              <p id="cameraNameText" class="text-[10px] text-amber-300 leading-tight truncate max-w-[155px]">台9線 花蓮市中山路固定桿</p>
+            </div>
+          </div>
+          <span id="cameraDistanceBadge" class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 text-[11px] font-bold tabular-nums">
+            -- m
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 items-center">
+          <!-- 目前車速 -->
+          <div class="rounded-[16px] bg-slate-950/65 border border-white/10 p-2.5 text-center">
+            <div class="text-[10px] text-slate-400 font-semibold mb-0.5">目前車速</div>
+            <div id="currentSpeedText" class="text-3xl sm:text-4xl font-black tabular-nums text-white leading-none">0</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">km/h</div>
+          </div>
+
+          <!-- 速限圓牌 -->
+          <div class="rounded-[16px] bg-slate-950/65 border border-white/10 p-2 flex flex-col items-center justify-center">
+            <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-[6px] border-rose-500 bg-white flex flex-col items-center justify-center shadow-lg">
+              <span class="text-[9px] text-slate-600 font-bold leading-none">速限</span>
+              <span id="speedLimitText" class="text-xl sm:text-2xl font-black text-slate-950 tabular-nums leading-tight">60</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 模擬測試車速滑桿 -->
+        <div class="flex items-center gap-2 pt-0.5">
+          <span class="text-[10px] text-slate-400 shrink-0">模擬</span>
+          <input id="simSpeedSlider" type="range" min="0" max="120" value="0" class="w-full accent-sky-400 cursor-pointer" />
+          <button id="testAlertBtn" class="px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-300 text-[10px] font-bold shrink-0 transition">
+            測試警示
+          </button>
+        </div>
+      </section>
+
+      <!-- Spotify 音樂卡片 (5/12) -->
+      <section id="spotifySection" class="md:col-span-5 glass-card rounded-[20px] p-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-7 h-7 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-sm shrink-0">🎵</div>
+            <div class="min-w-0">
+              <h2 id="trackTitleText" class="text-xs sm:text-sm font-bold text-white leading-tight truncate">夜光高速公路</h2>
+              <p id="trackArtistText" class="text-[10px] text-emerald-300 leading-tight truncate">CarPlay 精選歌單</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="editLyricsBtn" class="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-[10px] font-semibold text-emerald-300 transition" title="貼上目前播放歌曲的歌詞">
+              ✏️ 貼歌詞
+            </button>
+            <button id="toggleLyricsBtn" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-semibold text-slate-200 transition">
+              歌詞：開
+            </button>
+          </div>
+        </div>
+
+        <!-- 搜尋框 -->
+        <div class="relative flex items-center gap-1.5">
+          <input
+            id="spotifySearchInput"
+            type="text"
+            placeholder="輸入歌名自動抓歌+歌詞，或貼 Spotify 網址..."
+            class="w-full px-2.5 py-1 rounded-xl bg-slate-950/70 border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400"
+          />
+          <button id="spotifyUrlSearchBtn" class="px-2 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-bold shrink-0 transition" title="自動抓歌與歌詞，或開啟網址">
+            🔍 抓歌
+          </button>
+          <button id="clearSearchBtn" class="hidden px-2 py-1 rounded-xl bg-white/5 text-slate-300 text-[10px] shrink-0">清除</button>
+        </div>
+
+        <!-- 搜尋結果下拉列表 -->
+        <div id="spotifySearchResults" class="hidden max-h-24 overflow-y-auto custom-scroll rounded-xl bg-slate-950/90 border border-white/10 p-1.5 flex flex-col gap-1"></div>
+
+        <!-- 內嵌 Spotify 網址播放器（預設隱藏） -->
+        <div id="spotifyEmbedWrap" class="hidden relative rounded-xl overflow-hidden border border-emerald-400/30 bg-slate-950">
+          <div class="flex items-center justify-between px-2 py-1 bg-slate-900/90 border-b border-white/10">
+            <span id="embedStatusLabel" class="text-[10px] text-emerald-300 font-semibold truncate">內嵌播放器</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <a id="openExternalEmbedLink" href="#" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded-full bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-300 text-[10px] font-bold transition">
+                ↗ 新分頁開啟
+              </a>
+              <button id="closeEmbedBtn" class="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white text-[10px] font-bold transition">
+                ✕ 關閉
+              </button>
+            </div>
+          </div>
+          <iframe
+            id="spotifyEmbedIframe"
+            title="Spotify 內嵌播放器"
+            class="w-full h-24 border-0"
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            loading="lazy"
+          ></iframe>
+        </div>
+
+        <!-- 隱藏式真實音訊播放器（用於 iTunes 自動抓歌播放） -->
+        <audio id="realAudioPlayer" class="hidden" preload="metadata"></audio>
+
+        <!-- 同步歌詞顯示區 -->
+        <div id="spotifyLyricsBox" class="bg-slate-950/65 border border-white/10 rounded-xl p-2 h-20 overflow-y-auto custom-scroll flex flex-col gap-1 text-center scroll-smooth">
+          <p class="text-slate-400 text-xs">播放音樂時將同步顯示歌詞</p>
+        </div>
+
+        <!-- 進度條與控制鈕 -->
+        <div class="flex flex-col gap-1.5 mt-auto">
+          <div class="flex items-center gap-2">
+            <span id="trackCurrentTime" class="text-[10px] text-slate-400 tabular-nums w-7">0:00</span>
+            <input id="trackProgressBar" type="range" min="0" max="100" value="0" class="w-full accent-emerald-400 h-1.5 cursor-pointer" />
+            <span id="trackDurationText" class="text-[10px] text-slate-400 tabular-nums w-7 text-right">3:20</span>
+          </div>
+          <div class="flex items-center justify-center gap-3">
+            <button id="prevTrackBtn" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-xs transition" title="上一首">⏮</button>
+            <button id="playPauseBtn" class="w-9 h-9 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center text-sm font-black shadow-lg transition" title="播放/暫停">▶</button>
+            <button id="nextTrackBtn" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-xs transition" title="下一首">⏭</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Hey Google 語音助理卡片 (3/12) -->
+      <section id="assistantSection" class="md:col-span-3 glass-card rounded-[20px] p-3 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <div id="assistantOrb" class="w-7 h-7 rounded-full bg-gradient-to-tr from-sky-500 via-emerald-400 to-amber-300 flex items-center justify-center text-slate-950 text-xs font-black">G</div>
+            <div>
+              <h2 class="text-xs sm:text-sm font-bold text-white leading-tight">Hey Google</h2>
+              <p class="text-[10px] text-slate-400 leading-tight">語音助理</p>
+            </div>
+          </div>
+          <button id="voiceListenBtn" class="px-2.5 py-1 rounded-full bg-sky-500 hover:bg-sky-400 text-slate-950 text-[10px] font-bold transition">
+            🎤 說話
+          </button>
+        </div>
+
+        <div id="assistantLog" class="bg-slate-950/65 border border-white/10 rounded-xl p-2 h-24 overflow-y-auto custom-scroll flex flex-col gap-1.5 text-[11px]">
+          <div class="text-sky-300">助理：你好！可以說「導航到台北101」、「播放音樂」或「查詢測速」。</div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-cmd="導航到太魯閣" class="quick-cmd px-2 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-[10px] text-slate-200 font-semibold transition truncate">導航太魯閣</button>
+          <button data-cmd="播放音樂" class="quick-cmd px-2 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-[10px] text-slate-200 font-semibold transition truncate">播放音樂</button>
+          <button data-cmd="查詢測速" class="quick-cmd px-2 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-[10px] text-slate-200 font-semibold transition truncate">查詢測速</button>
+          <button data-cmd="切換離線" class="quick-cmd px-2 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-[10px] text-slate-200 font-semibold transition truncate">離線切換</button>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- 底部 CarPlay Dock（手機固定在最底部避免擋住卡片） -->
+  <nav class="fixed bottom-2 left-2 right-2 md:static z-40 glass-card rounded-[16px] px-2.5 py-1.5 flex items-center justify-center gap-1.5 sm:gap-2">
+    <button data-focus="all" class="dock-btn px-3 py-1 rounded-xl bg-sky-500/25 border border-sky-400/40 text-sky-200 text-xs font-bold transition">總覽</button>
+    <button data-focus="map" class="dock-btn px-3 py-1 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-semibold transition">🗺️ 地圖</button>
+    <button data-focus="shield" class="dock-btn px-3 py-1 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-semibold transition">🛡️ 測速</button>
+    <button data-focus="spotify" class="dock-btn px-3 py-1 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-semibold transition">🎵 音樂</button>
+    <button data-focus="assistant" class="dock-btn px-3 py-1 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-semibold transition">🎤 助理</button>
+  </nav>
+
+  <script>
+    // ========= 全域狀態 =========
+    let isOnline = true;
+    let isMuted = false;
+    let gpsWatchId = null;
+    let currentLat = 23.9910; // 預設花蓮市座標
+    let currentLng = 121.6012;
+    let currentSpeed = 0;
+    let currentDestination = '花蓮火車站';
+    let showLyrics = true;
+    let isPlaying = false;
+    let currentTrackIndex = 0;
+    let trackTimer = null;
+    let trackElapsedSec = 0;
+    let speedTolerance = 0;
+    let customLyricsOverride = null; // 使用者貼上或自動抓到的歌曲歌詞
+
+    // Spotify OAuth PKCE 連動狀態
+    let spotifyAccessToken = localStorage.getItem('spotify_access_token') || '';
+    let spotifyRefreshToken = localStorage.getItem('spotify_refresh_token') || '';
+    let spotifyClientId = localStorage.getItem('spotify_client_id') || '';
+    let spotifyPollTimer = null;
+    let lastSpotifyTrackId = '';
+
+    // 內建台灣東部/常用示範測速點（供 GPS 真實距離計算）
+    const speedCameras = [
+      { name: '台9線 花蓮市中山路固定桿', lat: 23.9872, lng: 121.6064, limit: 60 },
+      { name: '台9線 新城鄉嘉里路測速', lat: 24.0315, lng: 121.6175, limit: 70 },
+      { name: '花蓮港景觀橋南向固定桿', lat: 23.9756, lng: 121.6221, limit: 50 },
+      { name: '台11線 花蓮大橋北端測速', lat: 23.9388, lng: 121.6011, limit: 60 }
+    ];
+
+    // 內建 Spotify 示範歌單（含同步時間軸歌詞）
+    const playlist = [
+      {
+        title: '夜光高速公路',
+        artist: 'CarPlay 精選歌單',
+        duration: 180,
+        previewUrl: '',
+        lyrics: [
+          { t: 0, text: '燈光掠過擋風玻璃' },
+          { t: 18, text: '我們沿著海岸線一直前進' },
+          { t: 38, text: '方向盤握著自由的節奏' },
+          { t: 60, text: '夜色越深 星光越溫柔' },
+          { t: 90, text: '導航說下一個路口右轉' },
+          { t: 120, text: '副駕的音樂陪我唱整晚' },
+          { t: 150, text: '吹著晚風 駛向天亮' }
+        ]
+      },
+      {
+        title: '海風與蘇花公路',
+        artist: '東岸旅人',
+        duration: 195,
+        previewUrl: '',
+        lyrics: [
+          { t: 0, text: '太平洋在右手邊閃閃發光' },
+          { t: 22, text: '清水斷崖的風吹過身旁' },
+          { t: 48, text: '放慢車速 看看這片蔚藍' },
+          { t: 75, text: '每一公里都是最好的陪伴' },
+          { t: 110, text: '穿越隧道 迎接陽光' },
+          { t: 145, text: '把煩惱留在遠方的海浪' }
+        ]
+      },
+      {
+        title: '城市慢行',
+        artist: 'Midnight Drive',
+        duration: 160,
+        previewUrl: '',
+        lyrics: [
+          { t: 0, text: '紅燈停下來 深呼吸一下' },
+          { t: 20, text: '街角咖啡香 飄進車窗' },
+          { t: 45, text: '不必趕時間 慢慢回家' },
+          { t: 75, text: '耳機裡的旋律 輕輕迴盪' },
+          { t: 110, text: '晚安 這座溫柔的城市' }
+        ]
+      }
+    ];
+
+    // ========= DOM 元素 =========
+    const clockText = document.getElementById('clockText');
+    const toastBanner = document.getElementById('toastBanner');
+    const gpsToggleBtn = document.getElementById('gpsToggleBtn');
+    const gpsStatusLabel = document.getElementById('gpsStatusLabel');
+    const gpsAccuracyBadge = document.getElementById('gpsAccuracyBadge');
+    const networkToggleBtn = document.getElementById('networkToggleBtn');
+    const networkDot = document.getElementById('networkDot');
+    const networkLabel = document.getElementById('networkLabel');
+    const muteToggleBtn = document.getElementById('muteToggleBtn');
+    const fullscreenToggleBtn = document.getElementById('fullscreenToggleBtn');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const settingsModal = document.getElementById('settingsModal');
+    const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+    const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+    const modalNetworkBtn = document.getElementById('modalNetworkBtn');
+    const modalMuteBtn = document.getElementById('modalMuteBtn');
+    const modalLyricsBtn = document.getElementById('modalLyricsBtn');
+    const speedToleranceSlider = document.getElementById('speedToleranceSlider');
+    const speedToleranceVal = document.getElementById('speedToleranceVal');
+    const spotifyAuthStatus = document.getElementById('spotifyAuthStatus');
+    const spotifyClientIdInput = document.getElementById('spotifyClientIdInput');
+    const connectSpotifyBtn = document.getElementById('connectSpotifyBtn');
+    const disconnectSpotifyBtn = document.getElementById('disconnectSpotifyBtn');
+    const spotifyRedirectUriText = document.getElementById('spotifyRedirectUriText');
+    const copyRedirectUriBtn = document.getElementById('copyRedirectUriBtn');
+
+    const mapSubtitle = document.getElementById('mapSubtitle');
+    const destinationForm = document.getElementById('destinationForm');
+    const destinationInput = document.getElementById('destinationInput');
+    const openExternalMapsBtn = document.getElementById('openExternalMapsBtn');
+    const googleMapIframe = document.getElementById('googleMapIframe');
+    const offlineMapCanvas = document.getElementById('offlineMapCanvas');
+    const mapOverlayBadge = document.getElementById('mapOverlayBadge');
+
+    const cameraNameText = document.getElementById('cameraNameText');
+    const cameraDistanceBadge = document.getElementById('cameraDistanceBadge');
+    const currentSpeedText = document.getElementById('currentSpeedText');
+    const speedLimitText = document.getElementById('speedLimitText');
+    const simSpeedSlider = document.getElementById('simSpeedSlider');
+    const testAlertBtn = document.getElementById('testAlertBtn');
+
+    const trackTitleText = document.getElementById('trackTitleText');
+    const trackArtistText = document.getElementById('trackArtistText');
+    const editLyricsBtn = document.getElementById('editLyricsBtn');
+    const toggleLyricsBtn = document.getElementById('toggleLyricsBtn');
+    const customLyricsModal = document.getElementById('customLyricsModal');
+    const closeLyricsModalBtn = document.getElementById('closeLyricsModalBtn');
+    const customLyricsTitleInput = document.getElementById('customLyricsTitleInput');
+    const customLyricsUrlInput = document.getElementById('customLyricsUrlInput');
+    const loadLyricsUrlBtn = document.getElementById('loadLyricsUrlBtn');
+    const customLyricsTextarea = document.getElementById('customLyricsTextarea');
+    const searchLyricsWebBtn = document.getElementById('searchLyricsWebBtn');
+    const autoFetchLyricsBtn = document.getElementById('autoFetchLyricsBtn');
+    const resetLyricsBtn = document.getElementById('resetLyricsBtn');
+    const applyCustomLyricsBtn = document.getElementById('applyCustomLyricsBtn');
+    const spotifySearchInput = document.getElementById('spotifySearchInput');
+    const spotifyUrlSearchBtn = document.getElementById('spotifyUrlSearchBtn');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    const spotifySearchResults = document.getElementById('spotifySearchResults');
+    const spotifyEmbedWrap = document.getElementById('spotifyEmbedWrap');
+    const spotifyEmbedIframe = document.getElementById('spotifyEmbedIframe');
+    const embedStatusLabel = document.getElementById('embedStatusLabel');
+    const openExternalEmbedLink = document.getElementById('openExternalEmbedLink');
+    const closeEmbedBtn = document.getElementById('closeEmbedBtn');
+    const realAudioPlayer = document.getElementById('realAudioPlayer');
+    const spotifyLyricsBox = document.getElementById('spotifyLyricsBox');
+    const trackCurrentTime = document.getElementById('trackCurrentTime');
+    const trackProgressBar = document.getElementById('trackProgressBar');
+    const trackDurationText = document.getElementById('trackDurationText');
+    const prevTrackBtn = document.getElementById('prevTrackBtn');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const nextTrackBtn = document.getElementById('nextTrackBtn');
+
+    const assistantOrb = document.getElementById('assistantOrb');
+    const voiceListenBtn = document.getElementById('voiceListenBtn');
+    const assistantLog = document.getElementById('assistantLog');
+
+    // ========= 工具函式 =========
+    function showToast(msg) {
+      toastBanner.textContent = msg;
+      toastBanner.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => toastBanner.classList.add('hidden'), 2600);
+    }
+
+    function unwrapRedirectUrl(rawUrl) {
+      let url = (rawUrl || '').trim();
+      try {
+        if (url.includes('google.com/url')) {
+          const parsed = new URL(url);
+          const real = parsed.searchParams.get('url') || parsed.searchParams.get('q');
+          if (real) url = real;
+        }
+      } catch (e) {}
+      return url;
+    }
+
+    function getSpotifyRedirectUri() {
+      const protocol = window.location.protocol.toLowerCase();
+      const hostname = window.location.hostname.toLowerCase();
+      const port = window.location.port ? `:${window.location.port}` : '';
+      return `${protocol}//${hostname}${port}${window.location.pathname}`;
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}:${r < 10 ? '0' : ''}${r}`;
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function playAlertChime() {
+      if (isMuted) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = ctx.currentTime;
+        [880, 1174].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+          gain.gain.setValueAtTime(0.15, now + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.18);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.14);
+          osc.stop(now + idx * 0.14 + 0.2);
+        });
+      } catch (e) {}
+    }
+
+    // ========= Spotify OAuth PKCE 連線與同步 =========
+    function generateRandomString(length) {
+      const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+      const values = crypto.getRandomValues(new Uint8Array(length));
+      return Array.from(values, x => possible[x % possible.length]).join('');
+    }
+
+    async function sha256(plain) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(plain);
+      return window.crypto.subtle.digest('SHA-256', data);
+    }
+
+    function base64urlencode(input) {
+      return btoa(String.fromCharCode(...new Uint8Array(input)))
+        .replace(/=/g, '')
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_');
+    }
+
+    async function exchangeCodeForToken(code) {
+      const clientId = localStorage.getItem('spotify_client_id') || spotifyClientId;
+      const codeVerifier = localStorage.getItem('spotify_code_verifier');
+      if (!clientId || !codeVerifier) {
+        showToast('缺少 Client ID 或驗證碼，請重新連接 Spotify');
+        return;
+      }
+
+      const redirectUri = getSpotifyRedirectUri();
+      const body = new URLSearchParams({
+        client_id: clientId,
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: codeVerifier
+      });
+
+      try {
+        const res = await fetch('https://accounts.spotify.com/api/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body
+        });
+        const data = await res.json();
+        if (data.access_token) {
+          spotifyAccessToken = data.access_token;
+          localStorage.setItem('spotify_access_token', data.access_token);
+          if (data.refresh_token) {
+            spotifyRefreshToken = data.refresh_token;
+            localStorage.setItem('spotify_refresh_token', data.refresh_token);
+          }
+          localStorage.removeItem('spotify_code_verifier');
+          showToast('🎉 已成功連接 Spotify 帳號！');
+        } else {
+          showToast(`Spotify 授權失敗：${data.error_description || data.error || '請重試'}`);
+        }
+      } catch (e) {
+        showToast('換取 Spotify Token 時發生網路錯誤');
+      }
+    }
+
+    async function refreshSpotifyToken() {
+      const clientId = localStorage.getItem('spotify_client_id') || spotifyClientId;
+      if (!clientId || !spotifyRefreshToken) return false;
+      try {
+        const res = await fetch('https://accounts.spotify.com/api/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: clientId,
+            grant_type: 'refresh_token',
+            refresh_token: spotifyRefreshToken
+          })
+        });
+        const data = await res.json();
+        if (data.access_token) {
+          spotifyAccessToken = data.access_token;
+          localStorage.setItem('spotify_access_token', data.access_token);
+          if (data.refresh_token) {
+            spotifyRefreshToken = data.refresh_token;
+            localStorage.setItem('spotify_refresh_token', data.refresh_token);
+          }
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    async function checkSpotifyCallbackCode() {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('code');
+      const error = params.get('error');
+      if (error) {
+        window.history.replaceState(null, null, window.location.pathname);
+        showToast(`Spotify 授權取消或失敗：${error}`);
+        return;
+      }
+      if (code) {
+        window.history.replaceState(null, null, window.location.pathname);
+        await exchangeCodeForToken(code);
+      }
+    }
+
+    function updateSpotifyAuthUI() {
+      spotifyClientIdInput.value = spotifyClientId;
+      spotifyRedirectUriText.textContent = getSpotifyRedirectUri();
+      if (spotifyAccessToken) {
+        spotifyAuthStatus.textContent = '已連接';
+        spotifyAuthStatus.className = 'text-[10px] text-emerald-400 font-bold';
+        disconnectSpotifyBtn.classList.remove('hidden');
+        startSpotifyPolling();
+      } else {
+        spotifyAuthStatus.textContent = '未連接';
+        spotifyAuthStatus.className = 'text-[10px] text-slate-400';
+        disconnectSpotifyBtn.classList.add('hidden');
+        clearInterval(spotifyPollTimer);
+      }
+    }
+
+    copyRedirectUriBtn.addEventListener('click', async () => {
+      const uri = getSpotifyRedirectUri();
+      try {
+        await navigator.clipboard.writeText(uri);
+        showToast('已複製 Redirect URI');
+      } catch (e) {
+        showToast('請長按上方網址手動複製');
+      }
+    });
+
+    connectSpotifyBtn.addEventListener('click', async () => {
+      const cid = spotifyClientIdInput.value.trim();
+      if (!cid) {
+        showToast('請先貼上您的 Spotify Client ID');
+        return;
+      }
+      spotifyClientId = cid;
+      localStorage.setItem('spotify_client_id', cid);
+
+      const codeVerifier = generateRandomString(64);
+      const hashed = await sha256(codeVerifier);
+      const codeChallenge = base64urlencode(hashed);
+      localStorage.setItem('spotify_code_verifier', codeVerifier);
+
+      const redirectUri = getSpotifyRedirectUri();
+      const scopes = 'user-read-currently-playing user-read-playback-state';
+      const authUrl = new URL('https://accounts.spotify.com/authorize');
+      authUrl.searchParams.set('response_type', 'code');
+      authUrl.searchParams.set('client_id', cid);
+      authUrl.searchParams.set('scope', scopes);
+      authUrl.searchParams.set('code_challenge_method', 'S256');
+      authUrl.searchParams.set('code_challenge', codeChallenge);
+      authUrl.searchParams.set('redirect_uri', redirectUri);
+      window.location.href = authUrl.toString();
+    });
+
+    disconnectSpotifyBtn.addEventListener('click', () => {
+      spotifyAccessToken = '';
+      spotifyRefreshToken = '';
+      localStorage.removeItem('spotify_access_token');
+      localStorage.removeItem('spotify_refresh_token');
+      localStorage.removeItem('spotify_code_verifier');
+      clearInterval(spotifyPollTimer);
+      updateSpotifyAuthUI();
+      showToast('已登出 Spotify 帳號');
+    });
+
+    async function pollSpotifyNowPlaying() {
+      if (!spotifyAccessToken || !isOnline) return;
+      try {
+        let res = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
+          headers: { Authorization: `Bearer ${spotifyAccessToken}` }
+        });
+        if (res.status === 401) {
+          const refreshed = await refreshSpotifyToken();
+          if (refreshed) {
+            res = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
+              headers: { Authorization: `Bearer ${spotifyAccessToken}` }
+            });
+          } else {
+            spotifyAccessToken = '';
+            localStorage.removeItem('spotify_access_token');
+            updateSpotifyAuthUI();
+            showToast('Spotify 授權已過期，請重新連接');
+            return;
+          }
+        }
+        if (res.status === 204 || res.status > 299) return;
+        const data = await res.json();
+        if (!data || !data.item) return;
+
+        const item = data.item;
+        const artists = (item.artists || []).map(a => a.name).join(', ');
+        trackElapsedSec = (data.progress_ms || 0) / 1000;
+        isPlaying = Boolean(data.is_playing);
+        playlist[currentTrackIndex].duration = (item.duration_ms || 180000) / 1000;
+        trackTitleText.textContent = item.name;
+        trackArtistText.textContent = `${artists}（Spotify 同步中）`;
+
+        if (item.id !== lastSpotifyTrackId) {
+          lastSpotifyTrackId = item.id;
+          showToast(`🎵 Spotify 同步：${item.name}`);
+          await fetchLyricsForQuery(`${item.name} ${artists}`, true);
+        } else {
+          renderSpotifyUI();
+        }
+      } catch (e) {}
+    }
+
+    function startSpotifyPolling() {
+      clearInterval(spotifyPollTimer);
+      pollSpotifyNowPlaying();
+      spotifyPollTimer = setInterval(pollSpotifyNowPlaying, 3000);
+    }
+
+    // ========= 時鐘 =========
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      clockText.textContent = `${hh}:${mm}`;
+    }
+    updateClock();
+    setInterval(updateClock, 15000);
+
+    // ========= 網路模式切換 =========
+    function setOnlineStatus(online) {
+      isOnline = online;
+      if (isOnline) {
+        networkDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        networkLabel.textContent = '連網模式';
+        networkToggleBtn.className = 'px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition';
+        googleMapIframe.classList.remove('hidden');
+        offlineMapCanvas.classList.add('hidden');
+        mapSubtitle.textContent = '連網中：可拖曳縮放或輸入目的地規劃路線';
+        updateDestination(currentDestination);
+      } else {
+        networkDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        networkLabel.textContent = '離線模式';
+        networkToggleBtn.className = 'px-2.5 py-1 rounded-full bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition';
+        googleMapIframe.classList.add('hidden');
+        offlineMapCanvas.classList.remove('hidden');
+        mapSubtitle.textContent = '離線中：已切換至本地快取向量路網';
+        drawOfflineMap();
+      }
+    }
+
+    networkToggleBtn.addEventListener('click', () => {
+      setOnlineStatus(!isOnline);
+      showToast(isOnline ? '已切換為連網模式' : '已切換為離線模式');
+    });
+
+    muteToggleBtn.addEventListener('click', () => {
+      isMuted = !isMuted;
+      muteToggleBtn.textContent = isMuted ? '🔇 靜音' : '🔊 音效開';
+    });
+
+    // ========= 全螢幕切換 =========
+    fullscreenToggleBtn.addEventListener('click', () => {
+      try {
+        if (!document.fullscreenElement) {
+          if (document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen().catch(() => {
+              showToast('此預覽視窗可能限制全螢幕，請下載後以瀏覽器開啟');
+            });
+          } else {
+            showToast('此瀏覽器不支援全螢幕模式');
+          }
+        } else {
+          if (document.exitFullscreen) {
+            document.exitFullscreen();
+          }
+        }
+      } catch (e) {
+        showToast('無法切換全螢幕模式');
+      }
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      fullscreenToggleBtn.textContent = document.fullscreenElement ? '🗗 退出全螢幕' : '⛶ 全螢幕';
+      if (!isOnline) drawOfflineMap();
+    });
+
+    // ========= 設定彈窗控制 =========
+    function syncSettingsModalUI() {
+      modalNetworkBtn.textContent = isOnline ? '連網模式' : '離線模式';
+      modalNetworkBtn.className = isOnline
+        ? 'px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 font-semibold'
+        : 'px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/30 text-amber-300 font-semibold';
+      modalMuteBtn.textContent = isMuted ? '🔇 靜音' : '🔊 開啟';
+      modalLyricsBtn.textContent = showLyrics ? '顯示' : '隱藏';
+      speedToleranceVal.textContent = `+${speedTolerance} km/h`;
+      speedToleranceSlider.value = speedTolerance;
+      updateSpotifyAuthUI();
+    }
+
+    settingsBtn.addEventListener('click', () => {
+      syncSettingsModalUI();
+      settingsModal.classList.remove('hidden');
+    });
+
+    closeSettingsBtn.addEventListener('click', () => settingsModal.classList.add('hidden'));
+    saveSettingsBtn.addEventListener('click', () => {
+      settingsModal.classList.add('hidden');
+      showToast('已套用設定');
+    });
+    settingsModal.addEventListener('click', e => {
+      if (e.target === settingsModal) settingsModal.classList.add('hidden');
+    });
+
+    modalNetworkBtn.addEventListener('click', () => {
+      setOnlineStatus(!isOnline);
+      syncSettingsModalUI();
+    });
+    modalMuteBtn.addEventListener('click', () => {
+      isMuted = !isMuted;
+      muteToggleBtn.textContent = isMuted ? '🔇 靜音' : '🔊 音效開';
+      syncSettingsModalUI();
+    });
+    modalLyricsBtn.addEventListener('click', () => {
+      showLyrics = !showLyrics;
+      renderLyrics();
+      syncSettingsModalUI();
+    });
+    speedToleranceSlider.addEventListener('input', () => {
+      speedTolerance = Number(speedToleranceSlider.value);
+      speedToleranceVal.textContent = `+${speedTolerance} km/h`;
+      renderShieldUI();
+    });
+
+    // ========= Google Maps 與離線向量地圖 =========
+    function updateDestination(dest) {
+      currentDestination = (dest || '花蓮火車站').trim();
+      destinationInput.value = currentDestination;
+      const originStr = `${currentLat.toFixed(5)},${currentLng.toFixed(5)}`;
+      openExternalMapsBtn.href = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originStr)}&destination=${encodeURIComponent(currentDestination)}`;
+      if (isOnline) {
+        googleMapIframe.src = `https://maps.google.com/maps?saddr=${encodeURIComponent(originStr)}&daddr=${encodeURIComponent(currentDestination)}&ie=UTF8&output=embed`;
+      } else {
+        drawOfflineMap();
+      }
+    }
+
+    destinationForm.addEventListener('submit', e => {
+      e.preventDefault();
+      updateDestination(destinationInput.value);
+      showToast(`已更新導航路線至：${currentDestination}`);
+    });
+
+    function drawOfflineMap() {
+      const rect = offlineMapCanvas.getBoundingClientRect();
+      offlineMapCanvas.width = Math.max(300, rect.width);
+      offlineMapCanvas.height = Math.max(150, rect.height);
+      const ctx = offlineMapCanvas.getContext('2d');
+      const w = offlineMapCanvas.width;
+      const h = offlineMapCanvas.height;
+
+      ctx.fillStyle = '#09111e';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 36) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = 0; y < h; y += 36) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.15, h * 0.75);
+      ctx.quadraticCurveTo(w * 0.45, h * 0.55, w * 0.8, h * 0.25);
+      ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(w * 0.15, h * 0.75, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('目前位置', w * 0.15 + 12, h * 0.75 + 4);
+
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath(); ctx.arc(w * 0.8, h * 0.25, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(currentDestination, w * 0.8 - 65, h * 0.25 - 12);
+    }
+
+    // ========= GPS 與神盾測速 =========
+    function renderShieldUI() {
+      let nearest = speedCameras[0];
+      let minDist = Infinity;
+      speedCameras.forEach(cam => {
+        const d = haversineMeters(currentLat, currentLng, cam.lat, cam.lng);
+        if (d < minDist) {
+          minDist = d;
+          nearest = cam;
+        }
+      });
+
+      cameraNameText.textContent = nearest.name;
+      speedLimitText.textContent = nearest.limit;
+      cameraDistanceBadge.textContent = minDist > 1000 ? `${(minDist / 1000).toFixed(1)} km` : `${Math.round(minDist)} m`;
+      currentSpeedText.textContent = Math.round(currentSpeed);
+
+      if (currentSpeed > nearest.limit + speedTolerance) {
+        currentSpeedText.className = 'text-3xl sm:text-4xl font-black tabular-nums text-rose-400 leading-none';
+      } else {
+        currentSpeedText.className = 'text-3xl sm:text-4xl font-black tabular-nums text-white leading-none';
+      }
+    }
+
+    gpsToggleBtn.addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        showToast('此瀏覽器不支援 GPS 定位');
+        return;
+      }
+      if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+        gpsStatusLabel.textContent = '啟用 GPS 定位';
+        gpsAccuracyBadge.textContent = '已停止 GPS';
+        showToast('已停止 GPS 追蹤');
+        return;
+      }
+
+      gpsStatusLabel.textContent = 'GPS 追蹤中...';
+      gpsWatchId = navigator.geolocation.watchPosition(
+        pos => {
+          currentLat = pos.coords.latitude;
+          currentLng = pos.coords.longitude;
+          if (typeof pos.coords.speed === 'number' && !Number.isNaN(pos.coords.speed)) {
+            currentSpeed = pos.coords.speed * 3.6;
+            simSpeedSlider.value = Math.min(120, Math.round(currentSpeed));
+          }
+          gpsAccuracyBadge.textContent = `精準度 ±${Math.round(pos.coords.accuracy)}m`;
+          mapOverlayBadge.textContent = `GPS：${currentLat.toFixed(4)}, ${currentLng.toFixed(4)}`;
+          renderShieldUI();
+        },
+        () => {
+          gpsStatusLabel.textContent = '啟用 GPS 定位';
+          gpsAccuracyBadge.textContent = '定位失敗';
+          showToast('無法取得 GPS 權限，已維持預設位置');
+        },
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+      );
+    });
+
+    simSpeedSlider.addEventListener('input', () => {
+      currentSpeed = Number(simSpeedSlider.value);
+      renderShieldUI();
+    });
+
+    testAlertBtn.addEventListener('click', () => {
+      playAlertChime();
+      showToast('⚠️ 前方測速照相，請減速慢行！');
+    });
+
+    // ========= Spotify 音樂、自動抓歌與同步歌詞 =========
+    function parseLyricsText(raw) {
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const result = [];
+      let hasTimestamps = false;
+      lines.forEach(line => {
+        const m = line.match(/^\[(\d{1,2}):(\d{2})(?:\.\d+)?\]\s*(.*)$/);
+        if (m) {
+          hasTimestamps = true;
+          result.push({ t: Number(m[1]) * 60 + Number(m[2]), text: m[3] || '♪' });
+        } else {
+          result.push({ t: null, text: line });
+        }
+      });
+      if (!hasTimestamps) {
+        return result.map((item, idx) => ({ t: idx * 8, text: item.text }));
+      }
+      return result.map((item, idx) => ({ t: item.t !== null ? item.t : idx * 8, text: item.text }));
+    }
+
+    function renderLyrics() {
+      const track = playlist[currentTrackIndex];
+      const activeLyrics = customLyricsOverride ? customLyricsOverride.lyrics : track.lyrics;
+      if (!showLyrics) {
+        spotifyLyricsBox.classList.add('hidden');
+        toggleLyricsBtn.textContent = '歌詞：關';
+        return;
+      }
+      spotifyLyricsBox.classList.remove('hidden');
+      toggleLyricsBtn.textContent = '歌詞：開';
+
+      spotifyLyricsBox.innerHTML = '';
+      let activeIdx = 0;
+      activeLyrics.forEach((line, idx) => {
+        if (trackElapsedSec >= line.t) activeIdx = idx;
+      });
+
+      activeLyrics.forEach((line, idx) => {
+        const p = document.createElement('p');
+        p.textContent = line.text;
+        p.className = `lyric-line text-xs cursor-pointer hover:text-emerald-300 ${idx === activeIdx ? 'lyric-active' : 'text-slate-400'}`;
+        p.addEventListener('click', () => {
+          trackElapsedSec = line.t;
+          if (realAudioPlayer.src && realAudioPlayer.duration) {
+            realAudioPlayer.currentTime = Math.min(line.t, realAudioPlayer.duration);
+          }
+          renderSpotifyUI();
+        });
+        spotifyLyricsBox.appendChild(p);
+        if (idx === activeIdx) {
+          p.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
+    }
+
+    function renderSpotifyUI() {
+      const track = playlist[currentTrackIndex];
+      if (!spotifyAccessToken) {
+        trackTitleText.textContent = customLyricsOverride ? customLyricsOverride.title : track.title;
+        trackArtistText.textContent = track.previewUrl ? `${track.artist}（線上試聽播放）` : (customLyricsOverride ? '自訂同步歌詞（播放中）' : track.artist);
+      }
+      trackDurationText.textContent = formatTime(track.duration);
+      trackCurrentTime.textContent = formatTime(trackElapsedSec);
+      trackProgressBar.value = Math.min(100, (trackElapsedSec / (track.duration || 1)) * 100);
+      playPauseBtn.textContent = isPlaying ? '⏸' : '▶';
+      renderLyrics();
+    }
+
+    realAudioPlayer.addEventListener('timeupdate', () => {
+      const track = playlist[currentTrackIndex];
+      if (track.previewUrl) {
+        trackElapsedSec = realAudioPlayer.currentTime;
+        if (realAudioPlayer.duration && !Number.isNaN(realAudioPlayer.duration)) {
+          track.duration = realAudioPlayer.duration;
+        }
+        renderSpotifyUI();
+      }
+    });
+
+    realAudioPlayer.addEventListener('ended', async () => {
+      // 播放完畢自動切到下一首，並自動抓取該首歌的歌詞
+      if (currentTrackIndex < playlist.length - 1) {
+        currentTrackIndex += 1;
+        trackElapsedSec = 0;
+        customLyricsOverride = null;
+        const nextTrack = playlist[currentTrackIndex];
+        togglePlay(true);
+        showToast(`⏭ 自動播放下一首：${nextTrack.title}`);
+        if (nextTrack.previewUrl) {
+          const gotLyrics = await fetchLyricsForQuery(`${nextTrack.title} ${nextTrack.artist}`, true);
+          if (!gotLyrics) {
+            nextTrack.lyrics = [{ t: 0, text: '找不到同步歌詞，可點上方「✏️ 貼歌詞」手動搜尋' }];
+            renderSpotifyUI();
+          }
+        }
+      } else {
+        isPlaying = false;
+        renderSpotifyUI();
+      }
+    });
+
+    function togglePlay(forceState) {
+      const track = playlist[currentTrackIndex];
+      isPlaying = typeof forceState === 'boolean' ? forceState : !isPlaying;
+      clearInterval(trackTimer);
+
+      if (track.previewUrl) {
+        if (realAudioPlayer.src !== track.previewUrl) {
+          realAudioPlayer.src = track.previewUrl;
+        }
+        if (isPlaying) {
+          realAudioPlayer.play().catch(() => {
+            showToast('請再點一下播放鍵以啟動音訊');
+          });
+        } else {
+          realAudioPlayer.pause();
+        }
+      } else {
+        realAudioPlayer.pause();
+        if (isPlaying) {
+          trackTimer = setInterval(() => {
+            const t = playlist[currentTrackIndex];
+            trackElapsedSec += 1;
+            if (trackElapsedSec >= t.duration) {
+              currentTrackIndex = (currentTrackIndex + 1) % playlist.length;
+              trackElapsedSec = 0;
+            }
+            renderSpotifyUI();
+          }, 1000);
+        }
+      }
+      renderSpotifyUI();
+    }
+
+    playPauseBtn.addEventListener('click', () => togglePlay());
+    prevTrackBtn.addEventListener('click', () => {
+      customLyricsOverride = null;
+      realAudioPlayer.pause();
+      currentTrackIndex = (currentTrackIndex - 1 + playlist.length) % playlist.length;
+      trackElapsedSec = 0;
+      togglePlay(false);
+    });
+    nextTrackBtn.addEventListener('click', () => {
+      customLyricsOverride = null;
+      realAudioPlayer.pause();
+      currentTrackIndex = (currentTrackIndex + 1) % playlist.length;
+      trackElapsedSec = 0;
+      togglePlay(false);
+    });
+    toggleLyricsBtn.addEventListener('click', () => {
+      showLyrics = !showLyrics;
+      renderLyrics();
+    });
+    editLyricsBtn.addEventListener('click', () => {
+      customLyricsTitleInput.value = customLyricsOverride ? customLyricsOverride.title : trackTitleText.textContent;
+      customLyricsModal.classList.remove('hidden');
+    });
+    closeLyricsModalBtn.addEventListener('click', () => customLyricsModal.classList.add('hidden'));
+    customLyricsModal.addEventListener('click', e => {
+      if (e.target === customLyricsModal) customLyricsModal.classList.add('hidden');
+    });
+    searchLyricsWebBtn.addEventListener('click', () => {
+      const name = customLyricsTitleInput.value.trim() || trackTitleText.textContent;
+      window.open(`https://www.google.com/search?q=${encodeURIComponent(name + ' 歌詞')}`, '_blank', 'noopener,noreferrer');
+    });
+
+    loadLyricsUrlBtn.addEventListener('click', async () => {
+      const url = unwrapRedirectUrl(customLyricsUrlInput.value);
+      if (!url) {
+        showToast('請先貼上歌詞網址或 LRC 檔案網址');
+        return;
+      }
+      if (!/^https?:\/\//i.test(url)) {
+        showToast('網址必須以 http:// 或 https:// 開頭');
+        return;
+      }
+      if (!isOnline) {
+        showToast('離線模式下無法載入外部網址');
+        return;
+      }
+
+      const oldText = loadLyricsUrlBtn.textContent;
+      loadLyricsUrlBtn.textContent = '載入中...';
+      loadLyricsUrlBtn.disabled = true;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP error');
+        const contentType = res.headers.get('content-type') || '';
+        const text = await res.text();
+        // 如果是純文字或 LRC 檔（非 HTML 網頁），直接填入歌詞框
+        if (!contentType.includes('text/html') && !/^\s*<!doctype html/i.test(text)) {
+          customLyricsTextarea.value = text.trim();
+          showToast('✅ 已從網址載入歌詞文字，按「套用」即可同步！');
+        } else {
+          // 一般網頁受限於瀏覽器 CORS，改為開新分頁供複製貼上
+          window.open(url, '_blank', 'noopener,noreferrer');
+          showToast('已開啟歌詞網頁，請複製歌詞後貼回下方框內');
+        }
+      } catch (e) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        showToast('此網址無法直接讀取，已幫您用新分頁開啟');
+      } finally {
+        loadLyricsUrlBtn.textContent = oldText;
+        loadLyricsUrlBtn.disabled = false;
+      }
+    });
+
+    async function fetchLyricsForQuery(query, silentToast = false) {
+      try {
+        const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(query)}`);
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          const best = data.find(item => item.syncedLyrics) || data[0];
+          const lrcText = best.syncedLyrics || best.plainLyrics || '';
+          if (lrcText) {
+            customLyricsTitleInput.value = `${best.trackName || query}${best.artistName ? ' - ' + best.artistName : ''}`;
+            customLyricsTextarea.value = lrcText;
+            customLyricsOverride = {
+              title: customLyricsTitleInput.value,
+              lyrics: parseLyricsText(lrcText)
+            };
+            showLyrics = true;
+            renderSpotifyUI();
+            if (!silentToast) showToast('🎉 已自動抓到並套用歌詞！');
+            return true;
+          }
+        }
+        return false;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    autoFetchLyricsBtn.addEventListener('click', async () => {
+      const query = customLyricsTitleInput.value.trim();
+      if (!query) {
+        showToast('請先在上方輸入歌曲名稱（例如：告五人 披星戴月的想你）');
+        return;
+      }
+      if (!isOnline) {
+        showToast('離線模式下無法自動抓取歌詞');
+        return;
+      }
+      const oldText = autoFetchLyricsBtn.textContent;
+      autoFetchLyricsBtn.textContent = '抓取中...';
+      autoFetchLyricsBtn.disabled = true;
+      const ok = await fetchLyricsForQuery(query);
+      if (ok) {
+        customLyricsModal.classList.add('hidden');
+      } else {
+        showToast('找不到這首歌的歌詞，請換個關鍵字試試');
+      }
+      autoFetchLyricsBtn.textContent = oldText;
+      autoFetchLyricsBtn.disabled = false;
+    });
+
+    resetLyricsBtn.addEventListener('click', () => {
+      customLyricsOverride = null;
+      customLyricsTextarea.value = '';
+      customLyricsModal.classList.add('hidden');
+      renderSpotifyUI();
+      showToast('已還原為內建歌單歌詞');
+    });
+    applyCustomLyricsBtn.addEventListener('click', () => {
+      const raw = customLyricsTextarea.value.trim();
+      if (!raw) {
+        showToast('請先貼上歌詞內容');
+        return;
+      }
+      customLyricsOverride = {
+        title: customLyricsTitleInput.value.trim() || '自訂歌曲',
+        lyrics: parseLyricsText(raw)
+      };
+      showLyrics = true;
+      trackElapsedSec = 0;
+      customLyricsModal.classList.add('hidden');
+      renderSpotifyUI();
+      showToast('已套用自訂歌詞');
+    });
+    trackProgressBar.addEventListener('input', () => {
+      const track = playlist[currentTrackIndex];
+      const targetSec = (Number(trackProgressBar.value) / 100) * track.duration;
+      trackElapsedSec = targetSec;
+      if (track.previewUrl && realAudioPlayer.duration) {
+        realAudioPlayer.currentTime = targetSec;
+      }
+      renderSpotifyUI();
+    });
+
+    function renderSearchResults(query) {
+      const q = query.trim().toLowerCase();
+      if (!q) {
+        spotifySearchResults.classList.add('hidden');
+        clearSearchBtn.classList.add('hidden');
+        return;
+      }
+      clearSearchBtn.classList.remove('hidden');
+      const matches = playlist
+        .map((track, idx) => ({ track, idx }))
+        .filter(item => item.track.title.toLowerCase().includes(q) || item.track.artist.toLowerCase().includes(q));
+
+      spotifySearchResults.innerHTML = '';
+      if (matches.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'flex items-center justify-between gap-2 text-[11px] text-slate-400 p-1';
+        empty.innerHTML = `<span>本地無符合，按「🔍 抓歌」可線上搜尋播放</span>`;
+        spotifySearchResults.appendChild(empty);
+      } else {
+        matches.forEach(({ track, idx }) => {
+          const btn = document.createElement('button');
+          btn.className = 'w-full text-left px-2 py-1 rounded-lg hover:bg-emerald-500/20 text-[11px] text-white flex justify-between items-center transition';
+          btn.innerHTML = `<span class="font-semibold truncate">${track.title}</span><span class="text-emerald-300 text-[10px] shrink-0 ml-2">${track.artist}</span>`;
+          btn.addEventListener('click', () => {
+            customLyricsOverride = null;
+            currentTrackIndex = idx;
+            trackElapsedSec = 0;
+            togglePlay(true);
+            spotifySearchResults.classList.add('hidden');
+          });
+          spotifySearchResults.appendChild(btn);
+        });
+      }
+      spotifySearchResults.classList.remove('hidden');
+    }
+
+    spotifySearchInput.addEventListener('input', e => renderSearchResults(e.target.value));
+    spotifySearchInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        openSpotifyUrlOrSearch(spotifySearchInput.value);
+      }
+    });
+    spotifyUrlSearchBtn.addEventListener('click', () => {
+      openSpotifyUrlOrSearch(spotifySearchInput.value);
+    });
+    clearSearchBtn.addEventListener('click', () => {
+      spotifySearchInput.value = '';
+      renderSearchResults('');
+    });
+
+    async function searchOnlineSongAndLyrics(query) {
+      const oldText = spotifyUrlSearchBtn.textContent;
+      spotifyUrlSearchBtn.textContent = '抓歌中...';
+      spotifyUrlSearchBtn.disabled = true;
+      try {
+        // 同時搜尋單曲與專輯（讓使用者可以直接載入整張專輯）
+        const [songRes, albumRes] = await Promise.all([
+          fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=6&country=TW`),
+          fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=album&limit=4&country=TW`)
+        ]);
+        const songData = await songRes.json();
+        const albumData = await albumRes.json();
+
+        const hasAlbums = albumData.results && albumData.results.length > 0;
+        const hasSongs = songData.results && songData.results.length > 0;
+
+        if (hasAlbums || hasSongs) {
+          spotifySearchResults.innerHTML = '';
+
+          // 1. 顯示專輯區塊（點選會載入整張專輯所有曲目）
+          if (hasAlbums) {
+            const header = document.createElement('div');
+            header.className = 'text-[10px] font-bold text-amber-300 px-1.5 pt-1 pb-0.5 border-b border-white/10';
+            header.textContent = '💿 專輯（點選載入整張專輯並自動接續播）';
+            spotifySearchResults.appendChild(header);
+
+            albumData.results.forEach(album => {
+              const btn = document.createElement('button');
+              btn.className = 'w-full text-left px-2 py-1.5 rounded-lg hover:bg-amber-500/20 text-[11px] text-white flex justify-between items-center transition border-b border-white/5 last:border-0';
+              btn.innerHTML = `<span class="font-semibold truncate">💿 ${album.collectionName}</span><span class="text-amber-300 text-[10px] shrink-0 ml-2">${album.artistName} (${album.trackCount}首)</span>`;
+              btn.addEventListener('click', () => loadAlbumTracks(album.collectionId, album.collectionName));
+              spotifySearchResults.appendChild(btn);
+            });
+          }
+
+          // 2. 顯示單曲區塊
+          if (hasSongs) {
+            const header = document.createElement('div');
+            header.className = 'text-[10px] font-bold text-emerald-300 px-1.5 pt-1.5 pb-0.5 border-b border-white/10';
+            header.textContent = '🎵 單曲';
+            spotifySearchResults.appendChild(header);
+
+            songData.results.forEach(song => {
+              const btn = document.createElement('button');
+              btn.className = 'w-full text-left px-2 py-1.5 rounded-lg hover:bg-emerald-500/20 text-[11px] text-white flex justify-between items-center transition border-b border-white/5 last:border-0';
+              btn.innerHTML = `<span class="font-semibold truncate">${song.trackName}</span><span class="text-emerald-300 text-[10px] shrink-0 ml-2">${song.artistName}</span>`;
+              btn.addEventListener('click', async () => {
+                const newTrack = {
+                  title: song.trackName,
+                  artist: song.artistName,
+                  duration: song.trackTimeMillis ? Math.round(song.trackTimeMillis / 1000) : 30,
+                  previewUrl: song.previewUrl || '',
+                  lyrics: [{ t: 0, text: '正在為您自動抓取歌詞...' }]
+                };
+                playlist.unshift(newTrack);
+                currentTrackIndex = 0;
+                trackElapsedSec = 0;
+                customLyricsOverride = null;
+                spotifySearchResults.classList.add('hidden');
+                togglePlay(true);
+                showToast(`🎵 已選擇「${song.trackName}」開始播放！`);
+
+                const gotLyrics = await fetchLyricsForQuery(`${song.trackName} ${song.artistName}`, true);
+                if (gotLyrics) {
+                  showToast(`🎶 已自動載入「${song.trackName}」同步歌詞！`);
+                } else {
+                  newTrack.lyrics = [{ t: 0, text: '找不到同步歌詞，可點上方「✏️ 貼歌詞」手動搜尋' }];
+                  renderSpotifyUI();
+                }
+              });
+              spotifySearchResults.appendChild(btn);
+            });
+          }
+
+          spotifySearchResults.classList.remove('hidden');
+          showToast('已找到專輯與單曲，請從清單點選');
+        } else {
+          showToast('線上找不到相關結果，請換個關鍵字試試');
+        }
+      } catch (e) {
+        showToast('抓歌失敗，請確認網路連線');
+      } finally {
+        spotifyUrlSearchBtn.textContent = oldText;
+        spotifyUrlSearchBtn.disabled = false;
+      }
+    }
+
+    // 載入整張專輯的所有曲目
+    async function loadAlbumTracks(collectionId, albumName) {
+      const oldText = spotifyUrlSearchBtn.textContent;
+      spotifyUrlSearchBtn.textContent = '載入中...';
+      spotifyUrlSearchBtn.disabled = true;
+      try {
+        const res = await fetch(`https://itunes.apple.com/lookup?id=${collectionId}&entity=song&country=TW`);
+        const data = await res.json();
+        const songs = (data.results || []).filter(item => item.wrapperType === 'track' && item.kind === 'song');
+        if (songs.length === 0) {
+          showToast('找不到這張專輯的曲目');
+          return;
+        }
+
+        // 清空原本歌單並填入整張專輯
+        playlist.length = 0;
+        songs.forEach(song => {
+          playlist.push({
+            title: song.trackName,
+            artist: song.artistName,
+            duration: song.trackTimeMillis ? Math.round(song.trackTimeMillis / 1000) : 30,
+            previewUrl: song.previewUrl || '',
+            lyrics: [{ t: 0, text: '切換至此首時將自動抓取歌詞...' }]
+          });
+        });
+
+        currentTrackIndex = 0;
+        trackElapsedSec = 0;
+        customLyricsOverride = null;
+        spotifySearchResults.classList.add('hidden');
+        togglePlay(true);
+        showToast(`💿 已載入專輯「${albumName}」（共 ${songs.length} 首）`);
+
+        // 自動抓取第一首歌的歌詞
+        const first = playlist[0];
+        const gotLyrics = await fetchLyricsForQuery(`${first.title} ${first.artist}`, true);
+        if (!gotLyrics) {
+          first.lyrics = [{ t: 0, text: '找不到同步歌詞，可點上方「✏️ 貼歌詞」手動搜尋' }];
+          renderSpotifyUI();
+        }
+      } catch (e) {
+        showToast('載入專輯失敗，請稍後再試');
+      } finally {
+        spotifyUrlSearchBtn.textContent = oldText;
+        spotifyUrlSearchBtn.disabled = false;
+      }
+    }
+
+    function openSpotifyUrlOrSearch(raw) {
+      const val = unwrapRedirectUrl(raw);
+      if (!val) {
+        showToast('請先輸入歌名、歌手或 Spotify 網址');
+        return;
+      }
+      if (!isOnline) {
+        showToast('離線模式下無法線上抓歌或載入 Spotify');
+        return;
+      }
+
+      const spotifyMatch = val.match(/open\.spotify\.com\/(?:intl-[^/]+\/)?(track|album|playlist|episode|show|artist)\/([a-zA-Z0-9]+)/i);
+      if (spotifyMatch) {
+        const type = spotifyMatch[1];
+        const id = spotifyMatch[2];
+        spotifyEmbedIframe.src = `https://open.spotify.com/embed/${type}/${id}?utm_source=generator&theme=0`;
+        embedStatusLabel.textContent = 'Spotify 官方內嵌播放器（可點「貼歌詞」對照）';
+        openExternalEmbedLink.href = val;
+        spotifyEmbedWrap.classList.remove('hidden');
+        spotifySearchResults.classList.add('hidden');
+        showToast('已在內嵌視窗載入 Spotify');
+        return;
+      }
+
+      if (/^https?:\/\//i.test(val)) {
+        spotifyEmbedIframe.src = val;
+        embedStatusLabel.textContent = '若畫面空白，請點右側「新分頁開啟」';
+        openExternalEmbedLink.href = val;
+        spotifyEmbedWrap.classList.remove('hidden');
+        spotifySearchResults.classList.add('hidden');
+        showToast('部分外部網站禁止內嵌，若無法顯示請點「新分頁開啟」');
+        return;
+      }
+
+      searchOnlineSongAndLyrics(val);
+    }
+
+    closeEmbedBtn.addEventListener('click', () => {
+      spotifyEmbedWrap.classList.add('hidden');
+      spotifyEmbedIframe.src = 'about:blank';
+    });
+
+    // ========= Hey Google 語音助理 =========
+    function appendAssistant(role, text) {
+      const div = document.createElement('div');
+      div.className = role === 'user' ? 'text-slate-200 text-right' : 'text-sky-300';
+      div.textContent = `${role === 'user' ? '你' : '助理'}：${text}`;
+      assistantLog.appendChild(div);
+      assistantLog.scrollTop = assistantLog.scrollHeight;
+    }
+
+    function handleVoiceCommand(cmd) {
+      const text = (cmd || '').trim();
+      if (!text) return;
+      appendAssistant('user', text);
+
+      if (text.includes('導航')) {
+        const dest = text.replace(/導航到|導航/g, '').trim() || '太魯閣';
+        updateDestination(dest);
+        appendAssistant('bot', `好的，已為您規劃前往「${dest}」的路線。`);
+      } else if (text.includes('播放') || text.includes('音樂')) {
+        togglePlay(true);
+        appendAssistant('bot', `正在播放：${playlist[currentTrackIndex].title}。`);
+      } else if (text.includes('暫停')) {
+        togglePlay(false);
+        appendAssistant('bot', '已暫停音樂播放。');
+      } else if (text.includes('測速')) {
+        playAlertChime();
+        appendAssistant('bot', `目前最近測速點為「${cameraNameText.textContent}」，距離 ${cameraDistanceBadge.textContent}。`);
+      } else if (text.includes('離線')) {
+        setOnlineStatus(false);
+        appendAssistant('bot', '已切換至離線模式。');
+      } else if (text.includes('連網')) {
+        setOnlineStatus(true);
+        appendAssistant('bot', '已切換回連網模式。');
+      } else {
+        appendAssistant('bot', `收到「${text}」，目前支援導航、播放音樂、查詢測速與離線切換。`);
+      }
+    }
+
+    document.querySelectorAll('.quick-cmd').forEach(btn => {
+      btn.addEventListener('click', () => handleVoiceCommand(btn.dataset.cmd));
+    });
+
+    voiceListenBtn.addEventListener('click', () => {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        showToast('此瀏覽器不支援語音辨識，請使用下方快捷指令');
+        return;
+      }
+      const recognition = new SpeechRec();
+      recognition.lang = 'zh-TW';
+      recognition.interimResults = false;
+      assistantOrb.classList.add('pulse-ring');
+      voiceListenBtn.textContent = '聆聽中...';
+      recognition.onresult = e => {
+        const transcript = e.results[0][0].transcript;
+        handleVoiceCommand(transcript);
+      };
+      recognition.onerror = () => showToast('語音辨識未成功，請再試一次');
+      recognition.onend = () => {
+        assistantOrb.classList.remove('pulse-ring');
+        voiceListenBtn.textContent = '🎤 說話';
+      };
+      recognition.start();
+    });
+
+    // ========= 底部 Dock 焦點切換 =========
+    const mapSection = document.getElementById('mapSection');
+    const shieldSection = document.getElementById('shieldSection');
+    const spotifySection = document.getElementById('spotifySection');
+    const assistantSection = document.getElementById('assistantSection');
+
+    document.querySelectorAll('.dock-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const focus = btn.dataset.focus;
+        document.querySelectorAll('.dock-btn').forEach(b => {
+          b.className = 'dock-btn px-3 py-1 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-semibold transition';
+        });
+        btn.className = 'dock-btn px-3 py-1 rounded-xl bg-sky-500/25 border border-sky-400/40 text-sky-200 text-xs font-bold transition';
+
+        if (focus === 'all') {
+          mapSection.classList.remove('hidden');
+          shieldSection.classList.remove('hidden');
+          spotifySection.classList.remove('hidden');
+          assistantSection.classList.remove('hidden');
+          shieldSection.className = 'md:col-span-4 glass-card rounded-[20px] p-3 flex flex-col justify-between gap-2';
+          spotifySection.className = 'md:col-span-5 glass-card rounded-[20px] p-3 flex flex-col gap-2';
+          assistantSection.className = 'md:col-span-3 glass-card rounded-[20px] p-3 flex flex-col justify-between gap-2';
+        } else {
+          mapSection.classList.toggle('hidden', focus !== 'map');
+          shieldSection.classList.toggle('hidden', focus !== 'shield');
+          spotifySection.classList.toggle('hidden', focus !== 'spotify');
+          assistantSection.classList.toggle('hidden', focus !== 'assistant');
+          if (focus === 'shield') shieldSection.className = 'md:col-span-12 glass-card rounded-[20px] p-4 flex flex-col justify-between gap-3';
+          if (focus === 'spotify') spotifySection.className = 'md:col-span-12 glass-card rounded-[20px] p-4 flex flex-col gap-3';
+          if (focus === 'assistant') assistantSection.className = 'md:col-span-12 glass-card rounded-[20px] p-4 flex flex-col justify-between gap-3';
+        }
+        if (!isOnline) drawOfflineMap();
+      });
+    });
+
+    // ========= 初始化 =========
+    window.addEventListener('resize', () => {
+      if (!isOnline) drawOfflineMap();
+    });
+    (async () => {
+      await checkSpotifyCallbackCode();
+      updateSpotifyAuthUI();
+      renderShieldUI();
+      renderSpotifyUI();
+    })();
+  </script>
+</body>
+</html>
